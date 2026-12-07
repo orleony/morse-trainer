@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eef1f7">
+<meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
+<title>Морзе — тренажёр русской азбуки</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span> Морзе<span class="brand-period">.</span></div>
+    <button class="theme-switch" id="theme-switch" type="button" aria-pressed="false"><span aria-hidden="true">◐</span> Тёмная тема</button>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <h1>Азбука Морзе</h1>
+    <p>Тренажёр приёма на слух</p>
+  </div>
+  <nav class="tabs" aria-label="Режим тренажёра">
+    <button id="practice-tab" type="button" aria-pressed="true"><span aria-hidden="true">◉</span> Практика</button>
+    <button id="learn-tab" type="button" aria-pressed="false"><span aria-hidden="true">▤</span> Заучивание</button>
+  </nav>
+  <section class="statistics" aria-labelledby="statistics-title">
+    <div class="statistics-header">
+      <h2 id="statistics-title" tabindex="-1">Статистика</h2>
+      <button class="outline" type="button" id="reset-stats" disabled>Сбросить</button>
+    </div>
+    <dl class="stats-grid">
+      <div><dt>Всего ответов</dt><dd id="stat-total">0</dd></div>
+      <div><dt>Верных</dt><dd id="stat-correct">0</dd></div>
+      <div><dt>Ошибок</dt><dd id="stat-wrong">0</dd></div>
+      <div><dt>Процент ошибок</dt><dd id="stat-rate">—</dd></div>
+    </dl>
+    <dialog id="reset-stats-dialog" aria-labelledby="reset-stats-title" aria-describedby="reset-stats-description">
+      <h2 id="reset-stats-title">Сбросить статистику?</h2>
+      <p id="reset-stats-description">Все счётчики ответов обнулятся.</p>
+      <form method="dialog" class="reset-stats-actions">
+        <button class="outline" type="submit" value="cancel" autofocus>Отмена</button>
+        <button class="reset-confirm" type="submit" value="reset">Сбросить статистику</button>
+      </form>
+    </dialog>
+  </section>
+
+  <div id="practice">
+    <div class="layout">
+      <section class="receiver" aria-labelledby="receive-title">
+        <div class="receiver-top"><h2 id="receive-title">Приём на слух</h2><span id="status" role="status" class="status">Готов к запуску</span></div>
+        <div class="receiver-center">
+          <div class="signal" id="signal" aria-hidden="true"></div>
+          <div class="track"><div id="track-fill"></div></div>
+          <div class="track-label"><span id="progress">0 / 20</span><span>Пар передано</span></div>
+        </div>
+        <div class="transport">
+          <button type="button" class="primary" id="play"><span aria-hidden="true">▶</span> Начать тренировку</button>
+          <button type="button" class="ghost" id="repeat" disabled><span aria-hidden="true">↻</span> Повторить</button>
+        </div>
+      </section>
+
+      <section class="panel settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Настройки</h2>
+        <div class="speed-head"><label for="speed">Скорость передачи</label></div>
+        <div class="speed-value"><output id="speed-value" for="speed">18</output><span>зн/мин</span></div>
+        <input id="speed" type="range" min="12" max="25" value="18" step="1">
+        <div class="range-ends" aria-hidden="true"><span>12</span><span>25</span></div>
+        <div class="settings-note"><strong>20 пар букв</strong><span>Скорость меняет паузу после пары.</span></div>
+      </section>
+    </div>
+
+    <section class="panel answers" id="answers" hidden aria-labelledby="answers-title">
+      <div class="section-top">
+        <div><h2 id="answers-title">Ваши ответы</h2><p id="answer-help">Введите услышанные пары. В статистику идёт первая проверка каждой введённой буквы.</p></div>
+        <button id="check" type="button" class="outline">Проверить ответы</button>
+      </div>
+      <div id="answer-grid" class="answer-grid"></div>
+      <p id="result" class="result" role="status" hidden></p>
+    </section>
+
+    <section class="panel pool" aria-labelledby="pool-title">
+      <div class="section-top">
+        <div><h2 id="pool-title">Буквы для практики</h2><p>Пары составляются из отмеченных букв.</p></div>
+        <div class="pool-actions"><button type="button" id="select-all">Все буквы</button><button type="button" id="clear-all">Снять выбор</button></div>
+      </div>
+      <div id="pool-grid" class="pool-grid" role="group" aria-labelledby="pool-title"></div>
+      <div class="pool-footer"><span id="count" aria-live="polite"></span><span>Е и Ё звучат одинаково</span></div>
+    </section>
+  </div>
+
+  <div id="learn" hidden>
+    <div class="tabs study-tabs" role="group" aria-label="Режим заучивания">
+      <button id="order-mode" type="button" aria-pressed="true">По алфавиту</button>
+      <button id="random-mode" type="button" aria-pressed="false">Случайные буквы</button>
+    </div>
+    <section class="receiver study" aria-labelledby="study-title">
+      <div class="receiver-top"><h2 id="study-title">Карточка буквы</h2><span class="status" id="card-index">1 / 33</span></div>
+      <div class="card-display"><span id="card-letter">А</span><div id="card-code" class="code"></div></div>
+      <p class="card-mnemonic" id="card-mnemonic" hidden><span>Напев</span><strong id="card-mnemonic-text"></strong></p>
+      <div class="transport">
+        <button type="button" class="primary" id="listen"><span aria-hidden="true">▶</span> Прослушать букву</button>
+        <button type="button" class="ghost" id="prev" aria-label="Предыдущая буква">Предыдущая</button>
+        <button type="button" class="ghost" id="next" aria-label="Следующая буква">Следующая</button>
+        <button type="button" class="ghost" id="reveal-card" hidden>Показать букву</button>
+        <button type="button" class="ghost" id="random-card" hidden>Пропустить</button>
+      </div>
+      <form class="study-answer" id="study-answer" hidden>
+        <label for="study-input">Какая буква прозвучала?</label>
+        <div class="study-answer-controls">
+          <input type="text" id="study-input" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+          <button type="submit" class="primary" id="study-check">Проверить</button>
+        </div>
+        <p id="study-feedback" role="status"></p>
+      </form>
+      <div class="study-speed">
+        <label for="study-speed">Темп сигнала</label>
+        <span><output id="study-speed-value" for="study-speed">15</output> слов/мин</span>
+        <input id="study-speed" type="range" min="12" max="25" value="15" step="1">
+      </div>
+      <p id="learn-note" class="learn-note" role="status" hidden></p>
+    </section>
+    <section class="panel alphabet" id="alphabet" aria-labelledby="alphabet-title">
+      <div class="section-top"><div><h2 id="alphabet-title">Русский алфавит</h2><p>Выберите букву, чтобы открыть карточку.</p></div></div>
+      <div id="alphabet-grid" class="alphabet-grid"></div>
+    </section>
+    <section class="panel pool" id="study-pool" hidden aria-labelledby="study-pool-title">
+      <div class="section-top">
+        <div><h2 id="study-pool-title">Буквы для заучивания</h2><p>В случайном режиме звучат только отмеченные буквы.</p></div>
+        <div class="pool-actions"><button type="button" id="study-select-all">Все буквы</button><button type="button" id="study-clear-all">Снять выбор</button></div>
+      </div>
+      <div id="study-pool-grid" class="pool-grid" role="group" aria-labelledby="study-pool-title"></div>
+      <div class="pool-footer"><span id="study-count" aria-live="polite"></span></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
