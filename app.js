@@ -140,14 +140,14 @@ function shuffle(symbols, random = Math.random) {
   }
 }
 
-function makeTimeline(groups, pairGap = 7) {
+function makeTimeline(groups, pairGap = 7, letterGap = 3) {
   const tones = [];
   const pairEnds = [];
   let units = 0;
   groups.forEach((group, groupIndex) => {
     if (groupIndex > 0) units += pairGap;
     [...group].forEach((letter, letterIndex) => {
-      if (letterIndex > 0) units += 3;
+      if (letterIndex > 0) units += letterGap;
       [...MORSE[letter]].forEach((symbol, symbolIndex) => {
         if (symbolIndex > 0) units += 1;
         const length = symbol === '-' ? 3 : 1;
@@ -163,8 +163,10 @@ function makeTimeline(groups, pairGap = 7) {
 function makePracticeTimeline(pairs, speed) {
   const duration = pairs.length * 2 * 60 / speed;
   const signalUnits = makeTimeline(pairs, 0).units;
-  const pairGap = Math.max(7, (duration / DOT_SECONDS - signalUnits) / (pairs.length - 1));
-  return makeTimeline(pairs, pairGap);
+  // Keep the tone speed fixed; only change spacing in practice.
+  const nominalPairGap = (duration / DOT_SECONDS - signalUnits) / Math.max(1, pairs.length - 1);
+  const pairGap = Math.max(7, nominalPairGap * 0.8);
+  return makeTimeline(pairs, pairGap, 5);
 }
 
 function addPracticeIntro(timeline) {
