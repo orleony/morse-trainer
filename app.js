@@ -31,7 +31,7 @@ function normalizeAnswer(value) {
 }
 
 function readSettings() {
-  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false };
+  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false };
   try {
     const saved = JSON.parse(localStorage.getItem('morse-ru-settings'));
     if (!saved) return defaults;
@@ -43,7 +43,8 @@ function readSettings() {
       letters: Array.isArray(saved.letters) ? LETTERS.filter(letter => saved.letters.includes(letter)) : LETTERS,
       studyLetters: Array.isArray(saved.studyLetters) ? LETTERS.filter(letter => saved.studyLetters.includes(letter)) : LETTERS,
       randomStudy: saved.randomStudy === true,
-      darkTheme: saved.darkTheme === true
+      darkTheme: saved.darkTheme === true,
+      compatibleAudio: saved.compatibleAudio === true
     };
   } catch {
     return defaults;
@@ -64,6 +65,7 @@ let session = null;
 let cardIndex = 0;
 let randomStudy = settings.randomStudy;
 let darkTheme = settings.darkTheme;
+let compatibleAudio = settings.compatibleAudio;
 let randomLetter = null;
 let studyDeck = [];
 let revealed = false;
@@ -121,7 +123,7 @@ function saveSettings() {
   try {
     localStorage.setItem('morse-ru-settings', JSON.stringify({
       speed: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
-      studyLetters: [...studySelected], randomStudy, darkTheme
+      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio
     }));
   } catch {
     // Training remains available when the browser blocks storage.
@@ -190,14 +192,87 @@ function addPracticeIntro(timeline) {
 function stopAudio() {
   soundRequest++;
   if (!activeSound) return;
-  cancelAnimationFrame(activeSound.frame);
-  activeSound.gain.disconnect();
-  activeSound.oscillator.stop();
+  const sound = activeSound;
   activeSound = null;
+  cancelAnimationFrame(sound.frame);
+  if (sound.media) {
+    sound.media.onended = null;
+    sound.media.onerror = null;
+    sound.media.pause();
+    sound.media.removeAttribute('src');
+    sound.media.load();
+    URL.revokeObjectURL(sound.url);
+  } else {
+    sound.gain.disconnect();
+    sound.oscillator.stop();
+  }
 }
 
-async function playAudio(timeline, { onFrame = () => {}, dotSeconds = DOT_SECONDS } = {}) {
+function makeToneWav(timeline, dotSeconds) {
+  const rate = 16000;
+  const duration = Math.ceil(timeline.units * dotSeconds * rate);
+  const bytes = new ArrayBuffer(44 + duration * 2);
+  const view = new DataView(bytes);
+  view.setUint32(0, 0x52494646); // RIFF
+  view.setUint32(4, bytes.byteLength - 8, true);
+  view.setUint32(8, 0x57415645); // WAVE
+  view.setUint32(12, 0x666d7420); // fmt
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  view.setUint32(36, 0x64617461); // data
+  view.setUint32(40, duration * 2, true);
+  const phase = 2 * Math.PI * 650 / rate;
+  for (const tone of timeline.tones) {
+    const start = Math.round(tone.start * dotSeconds * rate);
+    const end = Math.round(tone.end * dotSeconds * rate);
+    const fade = Math.max(1, Math.min(rate * 0.008, (end - start) / 4));
+    for (let i = start; i < end; i++) {
+      const envelope = Math.min(1, (i - start) / fade, (end - i - 1) / fade);
+      view.setInt16(44 + i * 2, Math.round(32767 * 0.19 * envelope * Math.sin((i - start) * phase)), true);
+    }
+  }
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
+async function playMediaAudio(timeline, dotSeconds, onFrame, onError) {
+  const url = URL.createObjectURL(makeToneWav(timeline, dotSeconds));
+  const media = new Audio(url);
+  const sound = { media, url, frame: 0 };
+  activeSound = sound;
+  media.onended = () => {
+    if (activeSound !== sound) return;
+    stopAudio();
+    onFrame(timeline.units, true);
+  };
+  media.onerror = () => {
+    if (activeSound !== sound) return;
+    stopAudio();
+    onError();
+  };
+  try {
+    await media.play();
+  } catch (error) {
+    if (activeSound !== sound) return;
+    stopAudio();
+    throw error;
+  }
+  if (activeSound !== sound) return;
+  function draw() {
+    if (activeSound !== sound) return;
+    onFrame(media.currentTime / dotSeconds, false);
+    sound.frame = requestAnimationFrame(draw);
+  }
+  sound.frame = requestAnimationFrame(draw);
+}
+
+async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dotSeconds = DOT_SECONDS } = {}) {
   stopAudio();
+  if (compatibleAudio) return playMediaAudio(timeline, dotSeconds, onFrame, onError);
   const request = soundRequest;
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Web Audio unavailable');
@@ -313,6 +388,12 @@ async function runPractice() {
   setProgress(0);
   get('status').textContent = 'Вводный сигнал Ж Ж Ж';
   updateControls();
+  function playbackError() {
+    if (session !== current || !current.playing) return;
+    current.playing = false;
+    get('status').textContent = 'Звук недоступен. Попробуйте ещё раз.';
+    updateControls();
+  }
   try {
     function updatePlayback(position, finished) {
       if (starting && position >= timeline.introEnd) {
@@ -330,12 +411,9 @@ async function runPractice() {
         updateControls();
       }
     }
-    await playAudio(timeline, { onFrame: updatePlayback });
+    await playAudio(timeline, { onFrame: updatePlayback, onError: playbackError });
   } catch {
-    if (session !== current || !current.playing) return;
-    current.playing = false;
-    get('status').textContent = 'Звук недоступен. Попробуйте ещё раз.';
-    updateControls();
+    playbackError();
   }
 }
 
@@ -531,6 +609,13 @@ get('theme-switch').onclick = () => {
   renderTheme();
   saveSettings();
 };
+get('compatible-audio').checked = compatibleAudio;
+get('compatible-audio').onchange = event => {
+  compatibleAudio = event.target.checked;
+  if (session?.playing) stopPractice();
+  else stopAudio();
+  saveSettings();
+};
 get('select-all').onclick = () => setPool(LETTERS);
 get('clear-all').onclick = () => setPool([]);
 get('speed').value = settings.speed;
@@ -587,14 +672,17 @@ async function listenStudy() {
   const letter = randomStudy ? randomLetter : LETTERS[cardIndex];
   if (!letter) return;
   renderStudy();
-  try {
-    const wordsPerMinute = Number(get('study-speed').value);
-    await playAudio(makeTimeline([letter]), { dotSeconds: 1.2 / wordsPerMinute });
-  } catch {
+  function playbackError() {
     if (practiceMode || letter !== (randomStudy ? randomLetter : LETTERS[cardIndex])) return;
     const note = get('learn-note');
     note.textContent = 'Звук недоступен. Попробуйте ещё раз.';
     note.hidden = false;
+  }
+  try {
+    const wordsPerMinute = Number(get('study-speed').value);
+    await playAudio(makeTimeline([letter]), { dotSeconds: 1.2 / wordsPerMinute, onError: playbackError });
+  } catch {
+    playbackError();
   }
 }
 
