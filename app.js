@@ -515,7 +515,11 @@ get('play').onclick = () => {
   get('answers').hidden = false;
   runPractice();
 };
-get('repeat').onclick = () => runPractice();
+get('repeat').onclick = () => {
+  if (!session || session.playing) return;
+  resetAnswers();
+  runPractice();
+};
 get('check').onclick = checkAnswers;
 get('prev').onclick = () => showCard(cardIndex - 1);
 get('next').onclick = () => showCard(cardIndex + 1);
