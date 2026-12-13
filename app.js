@@ -31,7 +31,7 @@ function normalizeAnswer(value) {
 }
 
 function readSettings() {
-  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false };
+  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false, equalPracticeGaps: true };
   try {
     const saved = JSON.parse(localStorage.getItem('morse-ru-settings'));
     if (!saved) return defaults;
@@ -44,7 +44,8 @@ function readSettings() {
       studyLetters: Array.isArray(saved.studyLetters) ? LETTERS.filter(letter => saved.studyLetters.includes(letter)) : LETTERS,
       randomStudy: saved.randomStudy === true,
       darkTheme: saved.darkTheme === true,
-      compatibleAudio: saved.compatibleAudio === true
+      compatibleAudio: saved.compatibleAudio === true,
+      equalPracticeGaps: saved.equalPracticeGaps !== false
     };
   } catch {
     return defaults;
@@ -66,6 +67,7 @@ let cardIndex = 0;
 let randomStudy = settings.randomStudy;
 let darkTheme = settings.darkTheme;
 let compatibleAudio = settings.compatibleAudio;
+let equalPracticeGaps = settings.equalPracticeGaps;
 let randomLetter = null;
 let studyDeck = [];
 let revealed = false;
@@ -123,7 +125,7 @@ function saveSettings() {
   try {
     localStorage.setItem('morse-ru-settings', JSON.stringify({
       speed: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
-      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio
+      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio, equalPracticeGaps
     }));
   } catch {
     // Training remains available when the browser blocks storage.
@@ -166,8 +168,9 @@ function makeTimeline(groups, pairGap = 7, letterGap = 3) {
   return { tones, pairEnds, units };
 }
 
-function makePracticeTimeline(pairs, speed) {
+function makePracticeTimeline(pairs, speed, equalGaps = true) {
   const letterGap = 9;
+  if (equalGaps) return makeTimeline(pairs, letterGap, letterGap);
   const duration = pairs.length * 2 * 60 / speed;
   const signalUnits = makeTimeline(pairs, 0, letterGap).units;
   const nominalPairGap = (duration / DOT_SECONDS - signalUnits) / Math.max(1, pairs.length - 1);
@@ -382,7 +385,7 @@ function resetAnswers() {
 
 async function runPractice() {
   const current = session;
-  const timeline = addPracticeIntro(makePracticeTimeline(current.pairs, Number(get('speed').value)));
+  const timeline = addPracticeIntro(makePracticeTimeline(current.pairs, Number(get('speed').value), equalPracticeGaps));
   let starting = true;
   current.playing = true;
   setProgress(0);
@@ -618,7 +621,19 @@ get('compatible-audio').onchange = event => {
 };
 get('select-all').onclick = () => setPool(LETTERS);
 get('clear-all').onclick = () => setPool([]);
+function renderPracticeGaps() {
+  get('equal-practice-gaps').checked = equalPracticeGaps;
+  get('practice-speed-controls').hidden = equalPracticeGaps;
+  get('equal-gap-note').hidden = !equalPracticeGaps;
+}
+get('equal-practice-gaps').onchange = event => {
+  equalPracticeGaps = event.target.checked;
+  if (session?.playing) stopPractice();
+  renderPracticeGaps();
+  saveSettings();
+};
 get('speed').value = settings.speed;
+renderPracticeGaps();
 get('speed-value').value = settings.speed;
 get('speed').oninput = event => {
   get('speed-value').value = event.target.value;

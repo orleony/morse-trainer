@@ -7,7 +7,7 @@
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
 <link rel="stylesheet" href="style.css">
-<script src="app.js?v=compatible-audio-1" defer></script>
+<script src="app.js?v=equal-practice-gaps-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -64,11 +64,15 @@
 
       <section class="panel settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Настройки</h2>
-        <div class="speed-head"><label for="speed">Скорость передачи</label></div>
-        <div class="speed-value"><output id="speed-value" for="speed">18</output><span>зн/мин</span></div>
-        <input id="speed" type="range" min="12" max="25" value="18" step="1">
-        <div class="range-ends" aria-hidden="true"><span>12</span><span>25</span></div>
-        <div class="settings-note"><strong>20 пар букв</strong><span>Скорость меняет паузу после пары.</span></div>
+        <p><label><input id="equal-practice-gaps" type="checkbox" checked> Одинаковые паузы</label></p>
+        <div class="settings-note" id="equal-gap-note"><strong>20 пар букв</strong><span>Пауза 0,72 с и внутри пары, и между парами.</span></div>
+        <div id="practice-speed-controls" hidden>
+          <div class="speed-head"><label for="speed">Скорость передачи</label></div>
+          <div class="speed-value"><output id="speed-value" for="speed">18</output><span>зн/мин</span></div>
+          <input id="speed" type="range" min="12" max="25" value="18" step="1">
+          <div class="range-ends" aria-hidden="true"><span>12</span><span>25</span></div>
+          <div class="settings-note"><strong>20 пар букв</strong><span>Скорость меняет паузу после пары.</span></div>
+        </div>
       </section>
     </div>
 
