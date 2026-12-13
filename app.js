@@ -1,30 +1,34 @@
 'use strict';
 
 const MORSE = {
-  А: '.-', Б: '-...', В: '.--', Г: '--.', Д: '-..', Е: '.', Ё: '.',
+  А: '.-', Б: '-...', В: '.--', Г: '--.', Д: '-..', Е: '.',
   Ж: '...-', З: '--..', И: '..', Й: '.---', К: '-.-', Л: '.-..',
   М: '--', Н: '-.', О: '---', П: '.--.', Р: '.-.', С: '...', Т: '-',
   У: '..-', Ф: '..-.', Х: '....', Ц: '-.-.', Ч: '---.', Ш: '----',
-  Щ: '--.-', Ъ: '--.--', Ы: '-.--', Ь: '-..-', Э: '..-..', Ю: '..--',
+  Щ: '--.-', Ъ: '--.--', Ы: '-.--', Ь: '-..-', Ю: '..--',
   Я: '.-.-'
 };
 // Uppercase syllables are held for a dash.
 const MNEMONICS = {
   А: 'ай-ДА', Б: 'БА-ки-те-кут', В: 'ви-ДА-ЛА', Г: 'ГА-РА-жи',
-  Д: 'ДО-ми-ки', Е: 'есть', Ё: 'есть', Ж: 'жи-ви-те-ТАК',
+  Д: 'ДО-ми-ки', Е: 'есть', Ж: 'жи-ви-те-ТАК',
   З: 'ЗА-КА-ти-ки', И: 'и-ди', Й: 'и-КРАТ-КА-Я', К: 'КАК-же-ТАК',
   Л: 'лу-НА-ти-ки', М: 'МА-МА', Н: 'НО-мер', О: 'О-КО-ЛО',
   П: 'пи-ЛА-ПО-ёт', Р: 'ре-ША-ет', С: 'са-мо-лет', Т: 'ТАК',
   У: 'у-нес-ЛО', Ф: 'фи-ли-МОН-чик', Х: 'хи-ми-чи-те',
   Ц: 'ЦА-пли-НА-ши', Ч: 'ЧА-ША-ТО-нет', Ш: 'ША-РО-ВА-РЫ',
   Щ: 'ЩУ-КА-ку-ДА', Ъ: 'ТВЁР-ДЫЙ-же-ЗНАК-ДА', Ы: 'Ы-не-НА-ДО',
-  Ь: 'ТО-мяг-кий-ЗНАК', Э: 'э-ле-РО-ни-ки', Ю: 'ю-ли-А-НА', Я: 'я-МАЛ-я-МАЛ'
+  Ь: 'ТО-мяг-кий-ЗНАК', Ю: 'ю-ли-А-НА', Я: 'я-МАЛ-я-МАЛ'
 };
 const LETTERS = Object.keys(MORSE);
 const PAIR_COUNT = 20;
 const DOT_SECONDS = 0.08;
 const STATS_KEY = 'morse-ru-statistics';
 const get = id => document.getElementById(id);
+
+function normalizeAnswer(value) {
+  return value.toUpperCase().replace(/Ё/gu, 'Е').replace(/[^А-Я]/gu, '');
+}
 
 function readSettings() {
   const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false };
@@ -342,7 +346,7 @@ function checkAnswers() {
   let correctCount = 0;
   answerRows.slice(0, session.completedPairs).forEach(({ input, label, hint, mnemonics }, index) => {
     const expected = session.pairs[index];
-    const actual = [...input.value];
+    const actual = [...normalizeAnswer(input.value)];
     const matches = [...expected].map((letter, offset) => MORSE[actual[offset]] === MORSE[letter]);
     if (firstCheck) matches.forEach((matchesSignal, offset) => {
       if (matchesSignal) {
@@ -441,8 +445,8 @@ function renderStudy() {
   get('order-mode').setAttribute('aria-pressed', !randomStudy);
   get('random-mode').setAttribute('aria-pressed', randomStudy);
   const note = get('learn-note');
-  note.textContent = letter ? 'Е и Ё передаются одним сигналом.' : 'Отметьте хотя бы одну букву.';
-  note.hidden = Boolean(letter) && (!showLetter || (letter !== 'Е' && letter !== 'Ё'));
+  note.textContent = 'Отметьте хотя бы одну букву.';
+  note.hidden = Boolean(letter);
 }
 
 function drawStudyLetter() {
@@ -599,7 +603,7 @@ get('random-card').onclick = nextStudyQuestion;
 get('study-input').oninput = event => {
   if (event.isComposing) return;
   const input = event.target;
-  input.value = input.value.toUpperCase().replace(/[^А-ЯЁ]/gu, '').slice(-1);
+  input.value = normalizeAnswer(input.value).slice(-1);
   input.removeAttribute('aria-invalid');
   get('study-feedback').textContent = '';
 };
@@ -611,10 +615,10 @@ get('study-answer').onsubmit = event => {
     return;
   }
   const input = get('study-input');
-  const answer = input.value.trim().toUpperCase();
+  const answer = normalizeAnswer(input.value);
   const feedback = get('study-feedback');
   if (!Object.hasOwn(MORSE, answer)) {
-    feedback.textContent = 'Введите одну русскую букву.';
+    feedback.textContent = 'Введите одну букву из списка.';
     input.focus();
     return;
   }
@@ -676,7 +680,7 @@ for (let index = 0; index < PAIR_COUNT; index++) {
   input.spellcheck = false;
   input.setAttribute('aria-label', 'Пара ' + (index + 1));
   input.oninput = event => {
-    input.value = input.value.toUpperCase().replace(/[^А-ЯЁ]/gu, '').slice(0, 2);
+    input.value = normalizeAnswer(input.value).slice(0, 2);
     delete label.dataset.mark;
     input.removeAttribute('aria-invalid');
     hint.textContent = '';
