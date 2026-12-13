@@ -7,7 +7,7 @@
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
 <link rel="stylesheet" href="style.css">
-<script src="app.js?v=alphabet-31" defer></script>
+<script src="app.js?v=practice-focus-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -80,7 +80,10 @@
       <p id="result" class="result" role="status" hidden></p>
       <div id="practice-review" hidden>
         <p id="practice-review-text" role="status"></p>
-        <button id="review-in-study" type="button" class="outline" hidden>Заучить эти буквы</button>
+        <div class="pool-actions">
+          <button id="review-in-study" type="button" class="outline" hidden>Заучить эти буквы</button>
+          <button id="review-in-practice" type="button" class="outline" hidden>Практика по ошибкам</button>
+        </div>
       </div>
     </section>
 

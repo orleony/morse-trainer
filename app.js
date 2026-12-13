@@ -387,6 +387,7 @@ function checkAnswers() {
     + ' · Пропусков: ' + review.missed + (details.length ? '. ' + details.join('; ') + '.' : '.');
   get('practice-review').hidden = false;
   get('review-in-study').hidden = !details.length;
+  get('review-in-practice').hidden = !details.length;
 }
 
 function reviewInStudy() {
@@ -399,6 +400,13 @@ function reviewInStudy() {
   renderStudyPool();
   saveSettings();
   nextStudyQuestion();
+}
+
+function reviewInPractice() {
+  if (!session?.review?.letters.size || session.playing) return;
+  setPool([...session.review.letters.keys()]);
+  startNewPractice();
+  get('play').focus();
 }
 
 function showCode(target, letter) {
@@ -562,6 +570,7 @@ function startNewPractice() {
 
 get('check').onclick = checkAnswers;
 get('review-in-study').onclick = reviewInStudy;
+get('review-in-practice').onclick = reviewInPractice;
 get('prev').onclick = () => showCard(cardIndex - 1);
 get('next').onclick = () => showCard(cardIndex + 1);
 get('order-mode').onclick = () => setRandomStudy(false);
