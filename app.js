@@ -161,12 +161,13 @@ function makeTimeline(groups, pairGap = 7, letterGap = 3) {
 }
 
 function makePracticeTimeline(pairs, speed) {
+  const letterGap = 9;
   const duration = pairs.length * 2 * 60 / speed;
-  const signalUnits = makeTimeline(pairs, 0).units;
-  // Keep the tone speed fixed; only change spacing in practice.
+  const signalUnits = makeTimeline(pairs, 0, letterGap).units;
   const nominalPairGap = (duration / DOT_SECONDS - signalUnits) / Math.max(1, pairs.length - 1);
-  const pairGap = Math.max(7, nominalPairGap * 0.8);
-  return makeTimeline(pairs, pairGap, 5);
+  // Keep the tones unchanged and cap the wait even at the slowest setting.
+  const pairGap = Math.max(1.2 / DOT_SECONDS, Math.min(3 / DOT_SECONDS, nominalPairGap * 0.4));
+  return makeTimeline(pairs, pairGap, letterGap);
 }
 
 function addPracticeIntro(timeline) {
