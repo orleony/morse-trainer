@@ -7,7 +7,7 @@
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script src="app.js?v=practice-review-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -31,10 +31,10 @@
       <button class="outline" type="button" id="reset-stats" disabled>Сбросить</button>
     </div>
     <dl class="stats-grid">
-      <div><dt>Всего ответов</dt><dd id="stat-total">0</dd></div>
+      <div><dt>Проверено</dt><dd id="stat-total">0</dd></div>
       <div><dt>Верных</dt><dd id="stat-correct">0</dd></div>
-      <div><dt>Ошибок</dt><dd id="stat-wrong">0</dd></div>
-      <div><dt>Процент ошибок</dt><dd id="stat-rate">—</dd></div>
+      <div><dt>Ошибок и пропусков</dt><dd id="stat-wrong">0</dd></div>
+      <div><dt>Доля ошибок</dt><dd id="stat-rate">—</dd></div>
     </dl>
     <dialog id="reset-stats-dialog" aria-labelledby="reset-stats-title" aria-describedby="reset-stats-description">
       <h2 id="reset-stats-title">Сбросить статистику?</h2>
@@ -73,11 +73,15 @@
 
     <section class="panel answers" id="answers" hidden aria-labelledby="answers-title">
       <div class="section-top">
-        <div><h2 id="answers-title">Ваши ответы</h2><p id="answer-help">Введите услышанные пары. В статистику идёт первая проверка каждой введённой буквы.</p></div>
+        <div><h2 id="answers-title">Ваши ответы</h2><p id="answer-help">Введите услышанные пары. При первой проверке считаются и ошибки, и пропуски. Непереданные пары не учитываются.</p></div>
         <button id="check" type="button" class="outline">Проверить ответы</button>
       </div>
       <div id="answer-grid" class="answer-grid"></div>
       <p id="result" class="result" role="status" hidden></p>
+      <div id="practice-review" hidden>
+        <p id="practice-review-text" role="status"></p>
+        <button id="review-in-study" type="button" class="outline" hidden>Заучить эти буквы</button>
+      </div>
     </section>
 
     <section class="panel pool" aria-labelledby="pool-title">

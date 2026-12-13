@@ -259,7 +259,7 @@ function stopPractice() {
   if (!session?.playing) return;
   stopAudio();
   session.playing = false;
-  session.canCheck = true;
+  session.canCheck = session.completedPairs > 0;
   get('signal').classList.remove('sounding');
   get('status').textContent = 'Воспроизведение остановлено';
   updateControls();
@@ -298,6 +298,7 @@ function resetAnswers() {
     row.mnemonics.replaceChildren();
   });
   get('result').hidden = true;
+  get('practice-review').hidden = true;
 }
 
 async function runPractice() {
@@ -315,6 +316,7 @@ async function runPractice() {
         get('status').textContent = 'Идёт передача';
       }
       const completed = timeline.pairEnds.filter(end => position >= end).length;
+      current.completedPairs = completed;
       const sounding = !finished && timeline.tones.some(tone => tone.start <= position && position < tone.end);
       setProgress(completed, sounding);
       if (finished) {
@@ -334,22 +336,27 @@ async function runPractice() {
 }
 
 function checkAnswers() {
-  if (!session?.canCheck || session.playing) return;
+  if (!session?.canCheck || session.playing || !session.completedPairs) return;
+  const firstCheck = !session.review;
+  const review = session.review ?? { correct: 0, wrong: 0, missed: 0, letters: new Map() };
   let correctCount = 0;
-  let newCorrect = 0;
-  let newWrong = 0;
-  answerRows.forEach(({ input, label, hint, mnemonics }, index) => {
+  answerRows.slice(0, session.completedPairs).forEach(({ input, label, hint, mnemonics }, index) => {
     const expected = session.pairs[index];
-    const actual = input.value;
-    const matches = [...actual].map((letter, offset) => MORSE[letter] === MORSE[expected[offset]]);
-    const correct = matches.length === 2 && matches.every(Boolean);
-    matches.forEach((matchesSignal, offset) => {
-      const position = index * 2 + offset;
-      if (session.counted.has(position)) return;
-      session.counted.add(position);
-      if (matchesSignal) newCorrect++;
-      else newWrong++;
+    const actual = [...input.value];
+    const matches = [...expected].map((letter, offset) => MORSE[actual[offset]] === MORSE[letter]);
+    if (firstCheck) matches.forEach((matchesSignal, offset) => {
+      if (matchesSignal) {
+        review.correct++;
+        return;
+      }
+      const letter = expected[offset];
+      const category = actual[offset] ? 'wrong' : 'missed';
+      const counts = review.letters.get(letter) ?? { wrong: 0, missed: 0 };
+      review[category]++;
+      counts[category]++;
+      review.letters.set(letter, counts);
     });
+    const correct = matches.every(Boolean);
     if (correct) correctCount++;
     label.dataset.mark = correct ? 'correct' : 'wrong';
     input.setAttribute('aria-invalid', !correct);
@@ -360,9 +367,34 @@ function checkAnswers() {
       return line;
     }));
   });
-  recordAnswers(newCorrect, newWrong);
-  get('result').textContent = 'Верных пар ' + correctCount + ' из ' + PAIR_COUNT;
+  if (firstCheck) {
+    session.review = review;
+    recordAnswers(review.correct, review.wrong + review.missed);
+  }
+  get('result').textContent = 'Верных пар ' + correctCount + ' из ' + session.completedPairs;
   get('result').hidden = false;
+
+  const details = LETTERS.filter(letter => review.letters.has(letter)).map(letter => {
+    const { wrong, missed } = review.letters.get(letter);
+    const counts = [wrong ? 'ошибок ' + wrong : '', missed ? 'пропусков ' + missed : ''].filter(Boolean);
+    return letter + ': ' + counts.join(', ');
+  });
+  get('practice-review-text').textContent = 'Первая проверка. Ошибок: ' + review.wrong
+    + ' · Пропусков: ' + review.missed + (details.length ? '. ' + details.join('; ') + '.' : '.');
+  get('practice-review').hidden = false;
+  get('review-in-study').hidden = !details.length;
+}
+
+function reviewInStudy() {
+  if (!session?.review?.letters.size || session.playing) return;
+  studySelected.clear();
+  session.review.letters.forEach((_, letter) => studySelected.add(letter));
+  studyDeck = [];
+  randomStudy = true;
+  showMode(false);
+  renderStudyPool();
+  saveSettings();
+  nextStudyQuestion();
 }
 
 function showCode(target, letter) {
@@ -518,13 +550,14 @@ get('repeat').onclick = () => {
 
 function startNewPractice() {
   if (!selected.size) return;
-  session = { pairs: makePairs([...selected]), counted: new Set(), playing: false, canCheck: false };
+  session = { pairs: makePairs([...selected]), completedPairs: 0, review: null, playing: false, canCheck: false };
   resetAnswers();
   get('answers').hidden = false;
   runPractice();
 }
 
 get('check').onclick = checkAnswers;
+get('review-in-study').onclick = reviewInStudy;
 get('prev').onclick = () => showCard(cardIndex - 1);
 get('next').onclick = () => showCard(cardIndex + 1);
 get('order-mode').onclick = () => setRandomStudy(false);
