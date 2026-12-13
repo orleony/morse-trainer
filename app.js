@@ -509,17 +509,21 @@ get('play').onclick = () => {
     stopPractice();
     return;
   }
+  startNewPractice();
+};
+get('repeat').onclick = () => {
+  if (!session || session.playing) return;
+  startNewPractice();
+};
+
+function startNewPractice() {
   if (!selected.size) return;
   session = { pairs: makePairs([...selected]), counted: new Set(), playing: false, canCheck: false };
   resetAnswers();
   get('answers').hidden = false;
   runPractice();
-};
-get('repeat').onclick = () => {
-  if (!session || session.playing) return;
-  resetAnswers();
-  runPractice();
-};
+}
+
 get('check').onclick = checkAnswers;
 get('prev').onclick = () => showCard(cardIndex - 1);
 get('next').onclick = () => showCard(cardIndex + 1);
