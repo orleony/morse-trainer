@@ -23,6 +23,17 @@ const MNEMONICS = {
 const LETTERS = Object.keys(MORSE);
 const PAIR_COUNT = 20;
 const DOT_SECONDS = 0.08;
+const ADKM_CONTROLS = {
+  speed: [15, 300, 30], tone: [300, 1000, 650], level: [1, 100, 50],
+  'letter-pause': [50, 3000, 720], 'pair-pause': [50, 3000, 720]
+};
+
+function normalizeAdkmSettings(saved) {
+  return Object.fromEntries(Object.entries(ADKM_CONTROLS).map(([key, [min, max, fallback]]) => {
+    const value = saved?.[key];
+    return [key, Number.isInteger(value) && value >= min && value <= max ? value : fallback];
+  }));
+}
 const STATS_KEY = 'morse-ru-statistics';
 const get = id => document.getElementById(id);
 
@@ -31,7 +42,7 @@ function normalizeAnswer(value) {
 }
 
 function readSettings() {
-  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false, equalPracticeGaps: true };
+  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false, equalPracticeGaps: true, adkmPractice: false, adkmSettings: normalizeAdkmSettings() };
   try {
     const saved = JSON.parse(localStorage.getItem('morse-ru-settings'));
     if (!saved) return defaults;
@@ -45,7 +56,9 @@ function readSettings() {
       randomStudy: saved.randomStudy === true,
       darkTheme: saved.darkTheme === true,
       compatibleAudio: saved.compatibleAudio === true,
-      equalPracticeGaps: saved.equalPracticeGaps !== false
+      equalPracticeGaps: saved.equalPracticeGaps !== false,
+      adkmPractice: saved.adkmPractice === true,
+      adkmSettings: normalizeAdkmSettings(saved.adkmSettings)
     };
   } catch {
     return defaults;
@@ -68,6 +81,8 @@ let randomStudy = settings.randomStudy;
 let darkTheme = settings.darkTheme;
 let compatibleAudio = settings.compatibleAudio;
 let equalPracticeGaps = settings.equalPracticeGaps;
+let adkmPractice = settings.adkmPractice;
+let adkmSettings = settings.adkmSettings;
 let randomLetter = null;
 let studyDeck = [];
 let revealed = false;
@@ -125,7 +140,7 @@ function saveSettings() {
   try {
     localStorage.setItem('morse-ru-settings', JSON.stringify({
       speed: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
-      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio, equalPracticeGaps
+      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio, equalPracticeGaps, adkmPractice, adkmSettings
     }));
   } catch {
     // Training remains available when the browser blocks storage.
@@ -179,6 +194,23 @@ function makePracticeTimeline(pairs, speed, equalGaps = true) {
   return makeTimeline(pairs, pairGap, letterGap);
 }
 
+function makePracticePlayback(pairs) {
+  if (!adkmPractice) return {
+    timeline: addPracticeIntro(makePracticeTimeline(pairs, Number(get('speed').value), equalPracticeGaps)),
+    dotSeconds: DOT_SECONDS
+  };
+  // PARIS: 50 units per five characters. Custom gaps can change the overall rate.
+  const dotSeconds = 6 / adkmSettings.speed;
+  return {
+    timeline: addPracticeIntro(makeTimeline(pairs,
+      adkmSettings['pair-pause'] / 1000 / dotSeconds,
+      adkmSettings['letter-pause'] / 1000 / dotSeconds)),
+    dotSeconds,
+    toneHz: adkmSettings.tone,
+    amplitude: 0.38 * adkmSettings.level / 100
+  };
+}
+
 function addPracticeIntro(timeline) {
   const intro = makeTimeline(['ЖЖЖ']);
   const introEnd = intro.units + 7;
@@ -211,7 +243,7 @@ function stopAudio() {
   }
 }
 
-function makeToneWav(timeline, dotSeconds) {
+function makeToneWav(timeline, dotSeconds, toneHz = 650, amplitude = 0.19) {
   const rate = 16000;
   const duration = Math.ceil(timeline.units * dotSeconds * rate);
   const bytes = new ArrayBuffer(44 + duration * 2);
@@ -229,21 +261,21 @@ function makeToneWav(timeline, dotSeconds) {
   view.setUint16(34, 16, true);
   view.setUint32(36, 0x64617461); // data
   view.setUint32(40, duration * 2, true);
-  const phase = 2 * Math.PI * 650 / rate;
+  const phase = 2 * Math.PI * toneHz / rate;
   for (const tone of timeline.tones) {
     const start = Math.round(tone.start * dotSeconds * rate);
     const end = Math.round(tone.end * dotSeconds * rate);
     const fade = Math.max(1, Math.min(rate * 0.008, (end - start) / 4));
     for (let i = start; i < end; i++) {
       const envelope = Math.min(1, (i - start) / fade, (end - i - 1) / fade);
-      view.setInt16(44 + i * 2, Math.round(32767 * 0.19 * envelope * Math.sin((i - start) * phase)), true);
+      view.setInt16(44 + i * 2, Math.round(32767 * amplitude * envelope * Math.sin((i - start) * phase)), true);
     }
   }
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
-async function playMediaAudio(timeline, dotSeconds, onFrame, onError) {
-  const url = URL.createObjectURL(makeToneWav(timeline, dotSeconds));
+async function playMediaAudio(timeline, dotSeconds, toneHz, amplitude, onFrame, onError) {
+  const url = URL.createObjectURL(makeToneWav(timeline, dotSeconds, toneHz, amplitude));
   const media = new Audio(url);
   const sound = { media, url, frame: 0 };
   activeSound = sound;
@@ -273,9 +305,9 @@ async function playMediaAudio(timeline, dotSeconds, onFrame, onError) {
   sound.frame = requestAnimationFrame(draw);
 }
 
-async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dotSeconds = DOT_SECONDS } = {}) {
+async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dotSeconds = DOT_SECONDS, toneHz = 650, amplitude = 0.19 } = {}) {
   stopAudio();
-  if (compatibleAudio) return playMediaAudio(timeline, dotSeconds, onFrame, onError);
+  if (compatibleAudio) return playMediaAudio(timeline, dotSeconds, toneHz, amplitude, onFrame, onError);
   const request = soundRequest;
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Web Audio unavailable');
@@ -287,7 +319,7 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   const origin = audioContext.currentTime + 0.06;
-  oscillator.frequency.value = 650;
+  oscillator.frequency.value = toneHz;
   oscillator.connect(gain);
   gain.connect(audioContext.destination);
   gain.gain.value = 0;
@@ -297,8 +329,8 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
     const end = origin + tone.end * dotSeconds;
     const fade = Math.min(0.008, (end - start) / 4);
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(0.19, start + fade);
-    gain.gain.setValueAtTime(0.19, end - fade);
+    gain.gain.linearRampToValueAtTime(amplitude, start + fade);
+    gain.gain.setValueAtTime(amplitude, end - fade);
     gain.gain.linearRampToValueAtTime(0, end);
   }
 
@@ -385,7 +417,7 @@ function resetAnswers() {
 
 async function runPractice() {
   const current = session;
-  const timeline = addPracticeIntro(makePracticeTimeline(current.pairs, Number(get('speed').value), equalPracticeGaps));
+  const { timeline, ...audioSettings } = makePracticePlayback(current.pairs);
   let starting = true;
   current.playing = true;
   setProgress(0);
@@ -414,7 +446,7 @@ async function runPractice() {
         updateControls();
       }
     }
-    await playAudio(timeline, { onFrame: updatePlayback, onError: playbackError });
+    await playAudio(timeline, { ...audioSettings, onFrame: updatePlayback, onError: playbackError });
   } catch {
     playbackError();
   }
@@ -623,8 +655,11 @@ get('select-all').onclick = () => setPool(LETTERS);
 get('clear-all').onclick = () => setPool([]);
 function renderPracticeGaps() {
   get('equal-practice-gaps').checked = equalPracticeGaps;
-  get('practice-speed-controls').hidden = equalPracticeGaps;
-  get('equal-gap-note').hidden = !equalPracticeGaps;
+  get('equal-practice-control').hidden = adkmPractice;
+  get('practice-speed-controls').hidden = adkmPractice || equalPracticeGaps;
+  get('equal-gap-note').hidden = adkmPractice || !equalPracticeGaps;
+  get('adkm-practice').checked = adkmPractice;
+  get('adkm-settings').hidden = !adkmPractice;
 }
 get('equal-practice-gaps').onchange = event => {
   equalPracticeGaps = event.target.checked;
@@ -632,6 +667,24 @@ get('equal-practice-gaps').onchange = event => {
   renderPracticeGaps();
   saveSettings();
 };
+get('adkm-practice').onchange = event => {
+  adkmPractice = event.target.checked;
+  if (session?.playing) stopPractice();
+  renderPracticeGaps();
+  saveSettings();
+};
+for (const key of Object.keys(ADKM_CONTROLS)) {
+  const input = get('adkm-' + key);
+  const output = get('adkm-' + key + '-value');
+  input.value = adkmSettings[key];
+  output.value = adkmSettings[key];
+  input.oninput = () => {
+    adkmSettings = normalizeAdkmSettings({ ...adkmSettings, [key]: Number(input.value) });
+    output.value = adkmSettings[key];
+    saveSettings();
+  };
+  input.onchange = () => { if (session?.playing) stopPractice(); };
+}
 get('speed').value = settings.speed;
 renderPracticeGaps();
 get('speed-value').value = settings.speed;
