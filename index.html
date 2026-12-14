@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#eef1f7">
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
-<link rel="stylesheet" href="style.css?v=adkm-practice-1">
-<script src="app.js?v=adkm-practice-1" defer></script>
+<link rel="stylesheet" href="style.css?v=single-letter-practice-1">
+<script src="app.js?v=single-letter-practice-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -54,7 +54,7 @@
         <div class="receiver-center">
           <div class="signal" id="signal" aria-hidden="true"></div>
           <div class="track"><div id="track-fill"></div></div>
-          <div class="track-label"><span id="progress">0 / 20</span><span>Пар передано</span></div>
+          <div class="track-label"><span id="progress">0 / 20</span><span>Букв передано</span></div>
         </div>
         <div class="transport">
           <button type="button" class="primary" id="play"><span aria-hidden="true">▶</span> Начать тренировку</button>
@@ -64,35 +64,19 @@
 
       <section class="panel settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Настройки</h2>
-        <p class="adkm-control"><label><input id="adkm-practice" type="checkbox"> Профиль АДКМ‑85</label></p>
-        <p id="equal-practice-control"><label><input id="equal-practice-gaps" type="checkbox" checked> Одинаковые паузы</label></p>
-        <div class="settings-note" id="equal-gap-note"><strong>20 пар букв</strong><span>Пауза 0,72 с и внутри пары, и между парами.</span></div>
-        <div id="adkm-settings" class="adkm-control" hidden>
-          <div class="settings-note"><strong>Приближённый профиль</strong><span>Тон и паузы можно подстроить под аппарат. Скорость меняет длину точек и тире, а не паузы между буквами.</span></div>
-          <div class="speed-head"><label for="adkm-speed">Скорость сигнала</label> <span><output id="adkm-speed-value" for="adkm-speed">30</output> зн/мин (PARIS)</span></div>
-          <input id="adkm-speed" type="range" min="15" max="300" step="1" value="30">
-          <div class="speed-head"><label for="adkm-tone">Тон</label> <span><output id="adkm-tone-value" for="adkm-tone">650</output> Гц</span></div>
-          <input id="adkm-tone" type="range" min="300" max="1000" step="5" value="650">
-          <div class="speed-head"><label for="adkm-level">Уровень</label> <span><output id="adkm-level-value" for="adkm-level">50</output>%</span></div>
-          <input id="adkm-level" type="range" min="1" max="100" step="1" value="50">
-          <div class="speed-head"><label for="adkm-letter-pause">Пауза внутри пары</label> <span><output id="adkm-letter-pause-value" for="adkm-letter-pause">720</output> мс</span></div>
-          <input id="adkm-letter-pause" type="range" min="50" max="3000" step="10" value="720">
-          <div class="speed-head"><label for="adkm-pair-pause">Пауза между парами</label> <span><output id="adkm-pair-pause-value" for="adkm-pair-pause">720</output> мс</span></div>
-          <input id="adkm-pair-pause" type="range" min="50" max="3000" step="10" value="720">
-        </div>
-        <div id="practice-speed-controls" hidden>
+        <div id="practice-speed-controls">
           <div class="speed-head"><label for="speed">Скорость передачи</label></div>
           <div class="speed-value"><output id="speed-value" for="speed">18</output><span>зн/мин</span></div>
           <input id="speed" type="range" min="12" max="25" value="18" step="1">
           <div class="range-ends" aria-hidden="true"><span>12</span><span>25</span></div>
-          <div class="settings-note"><strong>20 пар букв</strong><span>Скорость меняет паузу после пары.</span></div>
+          <div class="settings-note"><strong>20 отдельных букв</strong><span>Темп учитывает паузы между буквами. Вводный сигнал Ж Ж Ж в темп не входит.</span></div>
         </div>
       </section>
     </div>
 
     <section class="panel answers" id="answers" hidden aria-labelledby="answers-title">
       <div class="section-top">
-        <div><h2 id="answers-title">Ваши ответы</h2><p id="answer-help">Введите услышанные пары. При первой проверке считаются и ошибки, и пропуски. Непереданные пары не учитываются.</p></div>
+        <div><h2 id="answers-title">Ваши ответы</h2><p id="answer-help">Введите по одной букве в каждое поле. При первой проверке считаются и ошибки, и пропуски. Непереданные буквы не учитываются.</p></div>
         <button id="check" type="button" class="outline">Проверить ответы</button>
       </div>
       <div id="answer-grid" class="answer-grid"></div>
@@ -108,7 +92,7 @@
 
     <section class="panel pool" aria-labelledby="pool-title">
       <div class="section-top">
-        <div><h2 id="pool-title">Буквы для практики</h2><p>Пары составляются из отмеченных букв.</p></div>
+        <div><h2 id="pool-title">Буквы для практики</h2><p>Случайные буквы берутся из отмеченных.</p></div>
         <div class="pool-actions"><button type="button" id="select-all">Все буквы</button><button type="button" id="clear-all">Снять выбор</button></div>
       </div>
       <div id="pool-grid" class="pool-grid" role="group" aria-labelledby="pool-title"></div>

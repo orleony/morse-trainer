@@ -172,7 +172,7 @@ h2 { font-size: 1.18rem; margin: 0; letter-spacing: -.025em; }
   .status { max-width: 50%; }
   .tabs button { padding-inline: 12px; }
   .settings { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-  .settings h2, .settings-note, #speed, .range-ends { grid-column: 1 / -1; }
+  .settings h2, .settings-note, #practice-speed-controls, #speed, .range-ends { grid-column: 1 / -1; }
   .speed-head, .speed-value { margin-top: 6px; }
   .speed-value output { font-size: 2rem; }
   #speed { min-height: 32px; }
@@ -222,7 +222,3 @@ h2 { font-size: 1.18rem; margin: 0; letter-spacing: -.025em; }
 [data-theme="dark"] #speed { accent-color: #a9d8fa; }
 [data-theme="dark"] #stat-correct { color: #abe1c7; }
 [data-theme="dark"] #stat-rate { color: #b6d9fc; }
-
-.adkm-control { grid-column: 1 / -1; min-width: 0; }
-#adkm-settings .speed-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-#adkm-settings input[type="range"] { display: block; width: 100%; min-height: 36px; margin: 0; accent-color: #2454ba; }

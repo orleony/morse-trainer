@@ -21,19 +21,8 @@ const MNEMONICS = {
   Ь: 'ТО-мяг-кий-ЗНАК', Ю: 'ю-ли-А-НА', Я: 'я-МАЛ-я-МАЛ'
 };
 const LETTERS = Object.keys(MORSE);
-const PAIR_COUNT = 20;
+const PRACTICE_COUNT = 20;
 const DOT_SECONDS = 0.08;
-const ADKM_CONTROLS = {
-  speed: [15, 300, 30], tone: [300, 1000, 650], level: [1, 100, 50],
-  'letter-pause': [50, 3000, 720], 'pair-pause': [50, 3000, 720]
-};
-
-function normalizeAdkmSettings(saved) {
-  return Object.fromEntries(Object.entries(ADKM_CONTROLS).map(([key, [min, max, fallback]]) => {
-    const value = saved?.[key];
-    return [key, Number.isInteger(value) && value >= min && value <= max ? value : fallback];
-  }));
-}
 const STATS_KEY = 'morse-ru-statistics';
 const get = id => document.getElementById(id);
 
@@ -42,7 +31,7 @@ function normalizeAnswer(value) {
 }
 
 function readSettings() {
-  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false, equalPracticeGaps: true, adkmPractice: false, adkmSettings: normalizeAdkmSettings() };
+  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false };
   try {
     const saved = JSON.parse(localStorage.getItem('morse-ru-settings'));
     if (!saved) return defaults;
@@ -55,10 +44,7 @@ function readSettings() {
       studyLetters: Array.isArray(saved.studyLetters) ? LETTERS.filter(letter => saved.studyLetters.includes(letter)) : LETTERS,
       randomStudy: saved.randomStudy === true,
       darkTheme: saved.darkTheme === true,
-      compatibleAudio: saved.compatibleAudio === true,
-      equalPracticeGaps: saved.equalPracticeGaps !== false,
-      adkmPractice: saved.adkmPractice === true,
-      adkmSettings: normalizeAdkmSettings(saved.adkmSettings)
+      compatibleAudio: saved.compatibleAudio === true
     };
   } catch {
     return defaults;
@@ -80,9 +66,6 @@ let cardIndex = 0;
 let randomStudy = settings.randomStudy;
 let darkTheme = settings.darkTheme;
 let compatibleAudio = settings.compatibleAudio;
-let equalPracticeGaps = settings.equalPracticeGaps;
-let adkmPractice = settings.adkmPractice;
-let adkmSettings = settings.adkmSettings;
 let randomLetter = null;
 let studyDeck = [];
 let revealed = false;
@@ -140,20 +123,21 @@ function saveSettings() {
   try {
     localStorage.setItem('morse-ru-settings', JSON.stringify({
       speed: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
-      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio, equalPracticeGaps, adkmPractice, adkmSettings
+      studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio
     }));
   } catch {
     // Training remains available when the browser blocks storage.
   }
 }
 
-function makePairs(pool, random = Math.random) {
+function makePracticeLetters(pool, random = Math.random) {
+  if (!pool.length) return [];
   const symbols = [...pool];
-  while (symbols.length < PAIR_COUNT * 2) {
+  while (symbols.length < PRACTICE_COUNT) {
     symbols.push(pool[Math.floor(random() * pool.length)]);
   }
   shuffle(symbols, random);
-  return Array.from({ length: PAIR_COUNT }, (_, index) => symbols.slice(index * 2, index * 2 + 2).join(''));
+  return symbols.slice(0, PRACTICE_COUNT);
 }
 
 function shuffle(symbols, random = Math.random) {
@@ -163,12 +147,12 @@ function shuffle(symbols, random = Math.random) {
   }
 }
 
-function makeTimeline(groups, pairGap = 7, letterGap = 3) {
+function makeTimeline(groups, groupGap = 7, letterGap = 3) {
   const tones = [];
-  const pairEnds = [];
+  const groupEnds = [];
   let units = 0;
   groups.forEach((group, groupIndex) => {
-    if (groupIndex > 0) units += pairGap;
+    if (groupIndex > 0) units += groupGap;
     [...group].forEach((letter, letterIndex) => {
       if (letterIndex > 0) units += letterGap;
       [...MORSE[letter]].forEach((symbol, symbolIndex) => {
@@ -178,49 +162,27 @@ function makeTimeline(groups, pairGap = 7, letterGap = 3) {
         units += length;
       });
     });
-    pairEnds.push(units);
+    groupEnds.push(units);
   });
-  return { tones, pairEnds, units };
+  return { tones, groupEnds, units };
 }
 
-function makePracticeTimeline(pairs, speed, equalGaps = true) {
-  const letterGap = 9;
-  if (equalGaps) return makeTimeline(pairs, letterGap, letterGap);
-  const duration = pairs.length * 2 * 60 / speed;
-  const signalUnits = makeTimeline(pairs, 0, letterGap).units;
-  const nominalPairGap = (duration / DOT_SECONDS - signalUnits) / Math.max(1, pairs.length - 1);
-  // Keep the tones unchanged and cap the wait even at the slowest setting.
-  const pairGap = Math.max(1.2 / DOT_SECONDS, Math.min(3 / DOT_SECONDS, nominalPairGap * 0.4));
-  return makeTimeline(pairs, pairGap, letterGap);
-}
-
-function makePracticePlayback(pairs) {
-  if (!adkmPractice) return {
-    timeline: addPracticeIntro(makePracticeTimeline(pairs, Number(get('speed').value), equalPracticeGaps)),
-    dotSeconds: DOT_SECONDS
-  };
-  // PARIS: 50 units per five characters. Custom gaps can change the overall rate.
-  const dotSeconds = 6 / adkmSettings.speed;
-  return {
-    timeline: addPracticeIntro(makeTimeline(pairs,
-      adkmSettings['pair-pause'] / 1000 / dotSeconds,
-      adkmSettings['letter-pause'] / 1000 / dotSeconds)),
-    dotSeconds,
-    toneHz: adkmSettings.tone,
-    amplitude: 0.38 * adkmSettings.level / 100
-  };
-}
-
-function addPracticeIntro(timeline) {
+function makePracticePlayback(letters, speed) {
+  const practice = makeTimeline(letters, 7);
   const intro = makeTimeline(['ЖЖЖ']);
-  const introEnd = intro.units + 7;
+  // Fit the actual round, including inter-letter gaps, to the chosen rate.
+  const dotSeconds = letters.length * 60 / speed / practice.units;
+  const introScale = DOT_SECONDS / dotSeconds;
+  const introEnd = (intro.units + 7) * introScale;
   return {
-    introEnd,
-    tones: intro.tones.concat(timeline.tones.map(tone => ({
-      start: tone.start + introEnd, end: tone.end + introEnd
-    }))),
-    pairEnds: timeline.pairEnds.map(end => end + introEnd),
-    units: timeline.units + introEnd
+    dotSeconds,
+    timeline: {
+      introEnd,
+      tones: intro.tones.map(({ start, end }) => ({ start: start * introScale, end: end * introScale }))
+        .concat(practice.tones.map(({ start, end }) => ({ start: start + introEnd, end: end + introEnd }))),
+      groupEnds: practice.groupEnds.map(end => end + introEnd),
+      units: practice.units + introEnd
+    }
   };
 }
 
@@ -243,7 +205,7 @@ function stopAudio() {
   }
 }
 
-function makeToneWav(timeline, dotSeconds, toneHz = 650, amplitude = 0.19) {
+function makeToneWav(timeline, dotSeconds) {
   const rate = 16000;
   const duration = Math.ceil(timeline.units * dotSeconds * rate);
   const bytes = new ArrayBuffer(44 + duration * 2);
@@ -261,21 +223,21 @@ function makeToneWav(timeline, dotSeconds, toneHz = 650, amplitude = 0.19) {
   view.setUint16(34, 16, true);
   view.setUint32(36, 0x64617461); // data
   view.setUint32(40, duration * 2, true);
-  const phase = 2 * Math.PI * toneHz / rate;
+  const phase = 2 * Math.PI * 650 / rate;
   for (const tone of timeline.tones) {
     const start = Math.round(tone.start * dotSeconds * rate);
     const end = Math.round(tone.end * dotSeconds * rate);
     const fade = Math.max(1, Math.min(rate * 0.008, (end - start) / 4));
     for (let i = start; i < end; i++) {
       const envelope = Math.min(1, (i - start) / fade, (end - i - 1) / fade);
-      view.setInt16(44 + i * 2, Math.round(32767 * amplitude * envelope * Math.sin((i - start) * phase)), true);
+      view.setInt16(44 + i * 2, Math.round(32767 * 0.19 * envelope * Math.sin((i - start) * phase)), true);
     }
   }
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
-async function playMediaAudio(timeline, dotSeconds, toneHz, amplitude, onFrame, onError) {
-  const url = URL.createObjectURL(makeToneWav(timeline, dotSeconds, toneHz, amplitude));
+async function playMediaAudio(timeline, dotSeconds, onFrame, onError) {
+  const url = URL.createObjectURL(makeToneWav(timeline, dotSeconds));
   const media = new Audio(url);
   const sound = { media, url, frame: 0 };
   activeSound = sound;
@@ -305,9 +267,9 @@ async function playMediaAudio(timeline, dotSeconds, toneHz, amplitude, onFrame, 
   sound.frame = requestAnimationFrame(draw);
 }
 
-async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dotSeconds = DOT_SECONDS, toneHz = 650, amplitude = 0.19 } = {}) {
+async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dotSeconds = DOT_SECONDS } = {}) {
   stopAudio();
-  if (compatibleAudio) return playMediaAudio(timeline, dotSeconds, toneHz, amplitude, onFrame, onError);
+  if (compatibleAudio) return playMediaAudio(timeline, dotSeconds, onFrame, onError);
   const request = soundRequest;
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) throw new Error('Web Audio unavailable');
@@ -319,7 +281,7 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   const origin = audioContext.currentTime + 0.06;
-  oscillator.frequency.value = toneHz;
+  oscillator.frequency.value = 650;
   oscillator.connect(gain);
   gain.connect(audioContext.destination);
   gain.gain.value = 0;
@@ -329,8 +291,8 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
     const end = origin + tone.end * dotSeconds;
     const fade = Math.min(0.008, (end - start) / 4);
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(amplitude, start + fade);
-    gain.gain.setValueAtTime(amplitude, end - fade);
+    gain.gain.linearRampToValueAtTime(0.19, start + fade);
+    gain.gain.setValueAtTime(0.19, end - fade);
     gain.gain.linearRampToValueAtTime(0, end);
   }
 
@@ -354,8 +316,8 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
 }
 
 function setProgress(count, sounding = false) {
-  get('progress').textContent = count + ' / ' + PAIR_COUNT;
-  get('track-fill').style.width = (100 * count / PAIR_COUNT) + '%';
+  get('progress').textContent = count + ' / ' + PRACTICE_COUNT;
+  get('track-fill').style.width = (100 * count / PRACTICE_COUNT) + '%';
   get('signal').classList.toggle('sounding', sounding);
 }
 
@@ -373,7 +335,7 @@ function stopPractice() {
   if (!session?.playing) return;
   stopAudio();
   session.playing = false;
-  session.canCheck = session.completedPairs > 0;
+  session.canCheck = session.completedLetters > 0;
   get('signal').classList.remove('sounding');
   get('status').textContent = 'Воспроизведение остановлено';
   updateControls();
@@ -417,7 +379,7 @@ function resetAnswers() {
 
 async function runPractice() {
   const current = session;
-  const { timeline, ...audioSettings } = makePracticePlayback(current.pairs);
+  const { timeline, ...audioSettings } = makePracticePlayback(current.letters, Number(get('speed').value));
   let starting = true;
   current.playing = true;
   setProgress(0);
@@ -435,8 +397,8 @@ async function runPractice() {
         starting = false;
         get('status').textContent = 'Идёт передача';
       }
-      const completed = timeline.pairEnds.filter(end => position >= end).length;
-      current.completedPairs = completed;
+      const completed = timeline.groupEnds.filter(end => position >= end).length;
+      current.completedLetters = completed;
       const sounding = !finished && timeline.tones.some(tone => tone.start <= position && position < tone.end);
       setProgress(completed, sounding);
       if (finished) {
@@ -453,42 +415,37 @@ async function runPractice() {
 }
 
 function checkAnswers() {
-  if (!session?.canCheck || session.playing || !session.completedPairs) return;
+  if (!session?.canCheck || session.playing || !session.completedLetters) return;
   const firstCheck = !session.review;
   const review = session.review ?? { correct: 0, wrong: 0, missed: 0, letters: new Map() };
   let correctCount = 0;
-  answerRows.slice(0, session.completedPairs).forEach(({ input, label, hint, mnemonics }, index) => {
-    const expected = session.pairs[index];
-    const actual = [...normalizeAnswer(input.value)];
-    const matches = [...expected].map((letter, offset) => MORSE[actual[offset]] === MORSE[letter]);
-    if (firstCheck) matches.forEach((matchesSignal, offset) => {
-      if (matchesSignal) {
-        review.correct++;
-        return;
+  answerRows.slice(0, session.completedLetters).forEach(({ input, label, hint, mnemonics }, index) => {
+    const expected = session.letters[index];
+    const actual = normalizeAnswer(input.value).slice(0, 1);
+    const correct = MORSE[actual] === MORSE[expected];
+    if (firstCheck) {
+      if (correct) review.correct++;
+      else {
+        const category = actual ? 'wrong' : 'missed';
+        const counts = review.letters.get(expected) ?? { wrong: 0, missed: 0 };
+        review[category]++;
+        counts[category]++;
+        review.letters.set(expected, counts);
       }
-      const letter = expected[offset];
-      const category = actual[offset] ? 'wrong' : 'missed';
-      const counts = review.letters.get(letter) ?? { wrong: 0, missed: 0 };
-      review[category]++;
-      counts[category]++;
-      review.letters.set(letter, counts);
-    });
-    const correct = matches.every(Boolean);
+    }
     if (correct) correctCount++;
     label.dataset.mark = correct ? 'correct' : 'wrong';
     input.setAttribute('aria-invalid', !correct);
     hint.textContent = correct ? 'Верно' : 'Ответ ' + expected;
-    mnemonics.replaceChildren(...[...expected].map(letter => {
-      const line = document.createElement('span');
-      line.textContent = letter + ' · ' + MNEMONICS[letter];
-      return line;
-    }));
+    const line = document.createElement('span');
+    line.textContent = expected + ' · ' + MNEMONICS[expected];
+    mnemonics.replaceChildren(line);
   });
   if (firstCheck) {
     session.review = review;
     recordAnswers(review.correct, review.wrong + review.missed);
   }
-  get('result').textContent = 'Верных пар ' + correctCount + ' из ' + session.completedPairs;
+  get('result').textContent = 'Верных букв ' + correctCount + ' из ' + session.completedLetters;
   get('result').hidden = false;
 
   const details = LETTERS.filter(letter => review.letters.has(letter)).map(letter => {
@@ -653,40 +610,7 @@ get('compatible-audio').onchange = event => {
 };
 get('select-all').onclick = () => setPool(LETTERS);
 get('clear-all').onclick = () => setPool([]);
-function renderPracticeGaps() {
-  get('equal-practice-gaps').checked = equalPracticeGaps;
-  get('equal-practice-control').hidden = adkmPractice;
-  get('practice-speed-controls').hidden = adkmPractice || equalPracticeGaps;
-  get('equal-gap-note').hidden = adkmPractice || !equalPracticeGaps;
-  get('adkm-practice').checked = adkmPractice;
-  get('adkm-settings').hidden = !adkmPractice;
-}
-get('equal-practice-gaps').onchange = event => {
-  equalPracticeGaps = event.target.checked;
-  if (session?.playing) stopPractice();
-  renderPracticeGaps();
-  saveSettings();
-};
-get('adkm-practice').onchange = event => {
-  adkmPractice = event.target.checked;
-  if (session?.playing) stopPractice();
-  renderPracticeGaps();
-  saveSettings();
-};
-for (const key of Object.keys(ADKM_CONTROLS)) {
-  const input = get('adkm-' + key);
-  const output = get('adkm-' + key + '-value');
-  input.value = adkmSettings[key];
-  output.value = adkmSettings[key];
-  input.oninput = () => {
-    adkmSettings = normalizeAdkmSettings({ ...adkmSettings, [key]: Number(input.value) });
-    output.value = adkmSettings[key];
-    saveSettings();
-  };
-  input.onchange = () => { if (session?.playing) stopPractice(); };
-}
 get('speed').value = settings.speed;
-renderPracticeGaps();
 get('speed-value').value = settings.speed;
 get('speed').oninput = event => {
   get('speed-value').value = event.target.value;
@@ -715,7 +639,7 @@ get('repeat').onclick = () => {
 
 function startNewPractice() {
   if (!selected.size) return;
-  session = { pairs: makePairs([...selected]), completedPairs: 0, review: null, playing: false, canCheck: false };
+  session = { letters: makePracticeLetters([...selected]), completedLetters: 0, review: null, playing: false, canCheck: false };
   resetAnswers();
   get('answers').hidden = false;
   runPractice();
@@ -832,26 +756,27 @@ LETTERS.forEach((letter, index) => {
   get('alphabet-grid').append(card);
 });
 
-for (let index = 0; index < PAIR_COUNT; index++) {
+for (let index = 0; index < PRACTICE_COUNT; index++) {
   const label = document.createElement('label');
   const number = document.createElement('span');
   const input = document.createElement('input');
   const hint = document.createElement('small');
   const mnemonics = document.createElement('small');
   mnemonics.className = 'answer-mnemonics';
-  number.textContent = 'Пара ' + String(index + 1).padStart(2, '0');
+  number.textContent = 'Буква ' + String(index + 1).padStart(2, '0');
   input.type = 'text';
   input.autocomplete = 'off';
+  input.maxLength = 1;
   input.spellcheck = false;
-  input.setAttribute('aria-label', 'Пара ' + (index + 1));
+  input.setAttribute('aria-label', 'Буква ' + (index + 1));
   input.oninput = event => {
-    input.value = normalizeAnswer(input.value).slice(0, 2);
+    input.value = normalizeAnswer(input.value).slice(0, 1);
     delete label.dataset.mark;
     input.removeAttribute('aria-invalid');
     hint.textContent = '';
     mnemonics.replaceChildren();
     get('result').hidden = true;
-    if (input.value.length === 2 && !event.isComposing && document.activeElement === input) {
+    if (input.value.length === 1 && !event.isComposing && document.activeElement === input) {
       answerRows[index + 1]?.input.focus();
     }
   };
