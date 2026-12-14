@@ -31,13 +31,13 @@ function normalizeAnswer(value) {
 }
 
 function readSettings() {
-  const defaults = { speed: 18, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false };
+  const defaults = { practicePause: 720, studySpeed: 15, letters: LETTERS, studyLetters: LETTERS, randomStudy: false, darkTheme: false, compatibleAudio: false };
   try {
     const saved = JSON.parse(localStorage.getItem('morse-ru-settings'));
     if (!saved) return defaults;
     return {
-      speed: Number.isInteger(saved.speed) && saved.speed >= 12 && saved.speed <= 25
-        ? saved.speed : defaults.speed,
+      practicePause: Number.isInteger(saved.practicePause) && saved.practicePause >= 360 && saved.practicePause <= 1200
+        && saved.practicePause % 40 === 0 ? saved.practicePause : defaults.practicePause,
       studySpeed: Number.isInteger(saved.studySpeed) && saved.studySpeed >= 12 && saved.studySpeed <= 25
         ? saved.studySpeed : defaults.studySpeed,
       letters: Array.isArray(saved.letters) ? LETTERS.filter(letter => saved.letters.includes(letter)) : LETTERS,
@@ -122,7 +122,7 @@ function saveStatistics() {
 function saveSettings() {
   try {
     localStorage.setItem('morse-ru-settings', JSON.stringify({
-      speed: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
+      practicePause: Number(get('speed').value), studySpeed: Number(get('study-speed').value), letters: [...selected],
       studyLetters: [...studySelected], randomStudy, darkTheme, compatibleAudio
     }));
   } catch {
@@ -167,14 +167,10 @@ function makeTimeline(groups, groupGap = 7, letterGap = 3) {
   return { tones, groupEnds, units };
 }
 
-function makePracticePlayback(letters, speed) {
+function makePracticePlayback(letters, pauseMs) {
   const intro = makeTimeline(['ЖЖЖ']);
   const introEnd = intro.units + 7;
-  const signalUnits = makeTimeline(letters, 0).units;
-  const targetUnits = letters.length * 60 / speed / DOT_SECONDS;
-  // Adjust only silence between letters; Morse elements keep their learned rhythm.
-  const gap = Math.max(3, (targetUnits - signalUnits) / Math.max(1, letters.length - 1));
-  const practice = makeTimeline(letters, gap);
+  const practice = makeTimeline(letters, pauseMs / 1000 / DOT_SECONDS);
   return {
     dotSeconds: DOT_SECONDS,
     timeline: {
@@ -348,6 +344,7 @@ function discardSession() {
   session = null;
   get('answers').hidden = true;
   setProgress(0);
+  get('practice-rate').hidden = true;
   get('status').textContent = selected.size ? 'Готов к запуску' : 'Выберите хотя бы одну букву';
   updateControls();
 }
@@ -382,6 +379,10 @@ function resetAnswers() {
 async function runPractice() {
   const current = session;
   const { timeline, ...audioSettings } = makePracticePlayback(current.letters, Number(get('speed').value));
+  const roundSeconds = (timeline.units - timeline.introEnd) * audioSettings.dotSeconds;
+  const rate = Math.round(current.letters.length * 60 / roundSeconds);
+  get('practice-rate').textContent = 'Темп раунда: ≈ ' + rate + ' зн/мин';
+  get('practice-rate').hidden = false;
   let starting = true;
   current.playing = true;
   setProgress(0);
@@ -612,10 +613,13 @@ get('compatible-audio').onchange = event => {
 };
 get('select-all').onclick = () => setPool(LETTERS);
 get('clear-all').onclick = () => setPool([]);
-get('speed').value = settings.speed;
-get('speed-value').value = settings.speed;
-get('speed').oninput = event => {
-  get('speed-value').value = event.target.value;
+function renderPracticePause() {
+  get('speed-value').value = (Number(get('speed').value) / 1000).toFixed(2).replace('.', ',');
+}
+get('speed').value = settings.practicePause;
+renderPracticePause();
+get('speed').oninput = () => {
+  renderPracticePause();
   saveSettings();
 };
 get('speed').onchange = () => {

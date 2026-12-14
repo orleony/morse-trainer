@@ -7,7 +7,7 @@
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
 <link rel="stylesheet" href="style.css?v=single-letter-practice-1">
-<script src="app.js?v=fixed-letter-rhythm-1" defer></script>
+<script src="app.js?v=short-practice-gaps-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -65,11 +65,11 @@
       <section class="panel settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Настройки</h2>
         <div id="practice-speed-controls">
-          <div class="speed-head"><label for="speed">Скорость передачи</label></div>
-          <div class="speed-value"><output id="speed-value" for="speed">18</output><span>зн/мин</span></div>
-          <input id="speed" type="range" min="12" max="25" value="18" step="1">
-          <div class="range-ends" aria-hidden="true"><span>12</span><span>25</span></div>
-          <div class="settings-note"><strong>20 отдельных букв</strong><span>Скорость меняет только паузы между буквами. Вводный сигнал Ж Ж Ж в темп не входит.</span></div>
+          <div class="speed-head"><label for="speed">Пауза между буквами</label></div>
+          <div class="speed-value"><output id="speed-value" for="speed">0,72</output><span>с</span></div>
+          <input id="speed" type="range" min="360" max="1200" value="720" step="40">
+          <div class="range-ends" aria-hidden="true"><span>0,36 с</span><span>1,20 с</span></div>
+          <div class="settings-note"><strong>20 отдельных букв</strong><span id="practice-rate" hidden></span><span>Точки и тире звучат в одном ритме. Темп раунда считается без сигнала Ж Ж Ж.</span></div>
         </div>
       </section>
     </div>
