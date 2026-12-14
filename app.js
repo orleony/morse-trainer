@@ -168,18 +168,20 @@ function makeTimeline(groups, groupGap = 7, letterGap = 3) {
 }
 
 function makePracticePlayback(letters, speed) {
-  const practice = makeTimeline(letters, 7);
   const intro = makeTimeline(['ЖЖЖ']);
-  // Fit the actual round, including inter-letter gaps, to the chosen rate.
-  const dotSeconds = letters.length * 60 / speed / practice.units;
-  const introScale = DOT_SECONDS / dotSeconds;
-  const introEnd = (intro.units + 7) * introScale;
+  const introEnd = intro.units + 7;
+  const signalUnits = makeTimeline(letters, 0).units;
+  const targetUnits = letters.length * 60 / speed / DOT_SECONDS;
+  // Adjust only silence between letters; Morse elements keep their learned rhythm.
+  const gap = Math.max(3, (targetUnits - signalUnits) / Math.max(1, letters.length - 1));
+  const practice = makeTimeline(letters, gap);
   return {
-    dotSeconds,
+    dotSeconds: DOT_SECONDS,
     timeline: {
       introEnd,
-      tones: intro.tones.map(({ start, end }) => ({ start: start * introScale, end: end * introScale }))
-        .concat(practice.tones.map(({ start, end }) => ({ start: start + introEnd, end: end + introEnd }))),
+      tones: intro.tones.concat(practice.tones.map(({ start, end }) => ({
+        start: start + introEnd, end: end + introEnd
+      }))),
       groupEnds: practice.groupEnds.map(end => end + introEnd),
       units: practice.units + introEnd
     }
