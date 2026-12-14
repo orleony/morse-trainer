@@ -76,15 +76,37 @@ let audioContext;
 let activeSound;
 let soundRequest = 0;
 
+function emptyPracticeHistory() {
+  return { rounds: 0, letters: {} };
+}
+
+function readPracticeHistory(saved) {
+  const history = emptyPracticeHistory();
+  if (!Number.isSafeInteger(saved?.rounds) || saved.rounds < 1) return history;
+  for (const letter of LETTERS) {
+    const row = saved.letters?.[letter];
+    if (!row) continue;
+    const { correct, wrong, missed } = row;
+    if ([correct, wrong, missed].every(n => Number.isSafeInteger(n) && n >= 0)
+      && Number.isSafeInteger(correct + wrong + missed) && correct + wrong + missed > 0) {
+      history.letters[letter] = { correct, wrong, missed };
+    }
+  }
+  history.rounds = Object.keys(history.letters).length ? saved.rounds : 0;
+  return history;
+}
+
 function readStatistics() {
   try {
     const saved = JSON.parse(localStorage.getItem(STATS_KEY));
     if (saved && [saved.correct, saved.wrong].every(value => Number.isSafeInteger(value) && value >= 0)
-      && Number.isSafeInteger(saved.correct + saved.wrong)) return saved;
+      && Number.isSafeInteger(saved.correct + saved.wrong)) {
+      return { correct: saved.correct, wrong: saved.wrong, practice: readPracticeHistory(saved.practice) };
+    }
   } catch {
     // Statistics remain available during the session when storage is blocked.
   }
-  return { correct: 0, wrong: 0 };
+  return { correct: 0, wrong: 0, practice: emptyPracticeHistory() };
 }
 
 function renderStatistics() {
@@ -94,7 +116,40 @@ function renderStatistics() {
   get('stat-correct').textContent = formatNumber.format(correct);
   get('stat-wrong').textContent = formatNumber.format(wrong);
   get('stat-rate').textContent = total ? formatPercent.format(wrong / total) : '—';
-  get('reset-stats').disabled = total === 0;
+  get('reset-stats').disabled = total === 0 && !statistics.practice.rounds;
+  renderPracticeHistory();
+}
+
+function getWeakPracticeLetters() {
+  return Object.entries(statistics.practice.letters).map(([letter, counts]) => {
+    const errors = counts.wrong + counts.missed;
+    const total = counts.correct + errors;
+    return { letter, ...counts, errors, total, rate: errors / total };
+  }).filter(row => row.errors)
+    .sort((a, b) => Number(b.total >= 3) - Number(a.total >= 3)
+      || b.rate - a.rate || b.errors - a.errors || LETTERS.indexOf(a.letter) - LETTERS.indexOf(b.letter))
+    .slice(0, 5);
+}
+
+function renderPracticeHistory() {
+  const { rounds, letters } = statistics.practice;
+  const total = Object.values(letters).reduce((sum, row) => sum + row.correct + row.wrong + row.missed, 0);
+  const weak = getWeakPracticeLetters();
+  const summary = get('practice-history-summary');
+  summary.textContent = rounds
+    ? 'Проверенных прогонов: ' + formatNumber.format(rounds) + ' · Букв: ' + formatNumber.format(total)
+      + (weak.length ? '' : ' · Пока без ошибок и пропусков.')
+    : 'Нажимай «Проверить ответы» после тренировки. Здесь появятся результаты нескольких прогонов.';
+  const list = get('practice-history-list');
+  list.hidden = !weak.length;
+  list.replaceChildren(...weak.map(row => {
+    const item = document.createElement('li');
+    item.textContent = row.letter + ': ' + formatPercent.format(row.rate) + ' (' + row.errors + ' из '
+      + row.total + '; ошибок: ' + row.wrong + ', пропусков: ' + row.missed + ')'
+      + (row.total < 3 ? ' · мало попыток' : '');
+    return item;
+  }));
+  get('practice-history-actions').hidden = !weak.length;
 }
 
 function renderTheme() {
@@ -327,6 +382,8 @@ function updateControls() {
     : '<span aria-hidden="true">▶</span> Начать тренировку';
   get('repeat').disabled = !session || playing;
   get('check').disabled = !session || !session.canCheck || playing;
+  get('history-study').disabled = playing;
+  get('history-practice').disabled = playing;
 }
 
 function stopPractice() {
@@ -422,14 +479,19 @@ function checkAnswers() {
   const firstCheck = !session.review;
   const review = session.review ?? { correct: 0, wrong: 0, missed: 0, letters: new Map() };
   let correctCount = 0;
+  const attempts = new Map();
   answerRows.slice(0, session.completedLetters).forEach(({ input, label, hint, mnemonics }, index) => {
     const expected = session.letters[index];
     const actual = normalizeAnswer(input.value).slice(0, 1);
     const correct = MORSE[actual] === MORSE[expected];
     if (firstCheck) {
+      const outcome = correct ? 'correct' : actual ? 'wrong' : 'missed';
+      const totals = attempts.get(expected) ?? { correct: 0, wrong: 0, missed: 0 };
+      totals[outcome]++;
+      attempts.set(expected, totals);
       if (correct) review.correct++;
       else {
-        const category = actual ? 'wrong' : 'missed';
+        const category = outcome;
         const counts = review.letters.get(expected) ?? { wrong: 0, missed: 0 };
         review[category]++;
         counts[category]++;
@@ -446,6 +508,13 @@ function checkAnswers() {
   });
   if (firstCheck) {
     session.review = review;
+    statistics.practice.rounds++;
+    for (const [letter, count] of attempts) {
+      const row = statistics.practice.letters[letter] ??= { correct: 0, wrong: 0, missed: 0 };
+      row.correct += count.correct;
+      row.wrong += count.wrong;
+      row.missed += count.missed;
+    }
     recordAnswers(review.correct, review.wrong + review.missed);
   }
   get('result').textContent = 'Верных букв ' + correctCount + ' из ' + session.completedLetters;
@@ -463,10 +532,10 @@ function checkAnswers() {
   get('review-in-practice').hidden = !details.length;
 }
 
-function reviewInStudy() {
-  if (!session?.review?.letters.size || session.playing) return;
+function startReviewStudy(letters) {
+  if (!letters.length || session?.playing) return;
   studySelected.clear();
-  session.review.letters.forEach((_, letter) => studySelected.add(letter));
+  letters.forEach(letter => studySelected.add(letter));
   studyDeck = [];
   randomStudy = true;
   showMode(false);
@@ -475,11 +544,19 @@ function reviewInStudy() {
   nextStudyQuestion();
 }
 
-function reviewInPractice() {
-  if (!session?.review?.letters.size || session.playing) return;
-  setPool([...session.review.letters.keys()]);
+function startReviewPractice(letters) {
+  if (!letters.length || session?.playing) return;
+  setPool(letters);
   startNewPractice();
   get('play').focus();
+}
+
+function reviewInStudy() {
+  startReviewStudy([...(session?.review?.letters.keys() ?? [])]);
+}
+
+function reviewInPractice() {
+  startReviewPractice([...(session?.review?.letters.keys() ?? [])]);
 }
 
 function showCode(target, letter) {
@@ -596,6 +673,7 @@ resetStatsDialog.onclose = () => {
   if (resetStatsDialog.returnValue !== 'reset') return;
   statistics.correct = 0;
   statistics.wrong = 0;
+  statistics.practice = emptyPracticeHistory();
   saveStatistics();
   get('statistics-title').focus();
 };
@@ -654,6 +732,8 @@ function startNewPractice() {
 get('check').onclick = checkAnswers;
 get('review-in-study').onclick = reviewInStudy;
 get('review-in-practice').onclick = reviewInPractice;
+get('history-study').onclick = () => startReviewStudy(getWeakPracticeLetters().map(row => row.letter));
+get('history-practice').onclick = () => startReviewPractice(getWeakPracticeLetters().map(row => row.letter));
 get('prev').onclick = () => showCard(cardIndex - 1);
 get('next').onclick = () => showCard(cardIndex + 1);
 get('order-mode').onclick = () => setRandomStudy(false);

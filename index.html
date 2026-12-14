@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#eef1f7">
 <meta name="description" content="Заучивайте сигналы русской азбуки Морзе и тренируйте приём на слух.">
 <title>Морзе — тренажёр русской азбуки</title>
-<link rel="stylesheet" href="style.css?v=single-letter-practice-1">
-<script src="app.js?v=short-practice-gaps-1" defer></script>
+<link rel="stylesheet" href="style.css?v=practice-history-1">
+<script src="app.js?v=practice-history-1" defer></script>
 </head>
 <body>
 <header class="top">
@@ -39,7 +39,7 @@
     </dl>
     <dialog id="reset-stats-dialog" aria-labelledby="reset-stats-title" aria-describedby="reset-stats-description">
       <h2 id="reset-stats-title">Сбросить статистику?</h2>
-      <p id="reset-stats-description">Все счётчики ответов обнулятся.</p>
+      <p id="reset-stats-description">Обнулятся общие счётчики и рейтинг букв по прогонам.</p>
       <form method="dialog" class="reset-stats-actions">
         <button class="outline" type="submit" value="cancel" autofocus>Отмена</button>
         <button class="reset-confirm" type="submit" value="reset">Сбросить статистику</button>
@@ -87,6 +87,20 @@
           <button id="review-in-study" type="button" class="outline" hidden>Заучить эти буквы</button>
           <button id="review-in-practice" type="button" class="outline" hidden>Практика по ошибкам</button>
         </div>
+      </div>
+    </section>
+
+    <section class="panel practice-history" aria-labelledby="practice-history-title">
+      <div class="section-top">
+        <div>
+          <h2 id="practice-history-title">Сложные буквы за все прогоны</h2>
+          <p id="practice-history-summary" aria-live="polite"></p>
+        </div>
+      </div>
+      <ol id="practice-history-list" hidden></ol>
+      <div class="pool-actions" id="practice-history-actions" hidden>
+        <button type="button" id="history-study">Заучить сложные буквы</button>
+        <button type="button" id="history-practice">Практиковать сложные буквы</button>
       </div>
     </section>
 

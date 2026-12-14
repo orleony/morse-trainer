@@ -222,3 +222,6 @@ h2 { font-size: 1.18rem; margin: 0; letter-spacing: -.025em; }
 [data-theme="dark"] #speed { accent-color: #a9d8fa; }
 [data-theme="dark"] #stat-correct { color: #abe1c7; }
 [data-theme="dark"] #stat-rate { color: #b6d9fc; }
+
+.practice-history { margin-top: 16px; }
+.practice-history ol { margin: 12px 0; padding-inline-start: 1.6em; line-height: 1.55; }
