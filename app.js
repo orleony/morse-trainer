@@ -23,7 +23,7 @@ const MNEMONICS = {
 const LETTERS = Object.keys(MORSE);
 const PRACTICE_COUNT = 20;
 const DOT_SECONDS = 0.08;
-const TONE_HZ = 1300;
+const TONE_HZ = 650;
 const STATS_KEY = 'morse-ru-statistics';
 const get = id => document.getElementById(id);
 
