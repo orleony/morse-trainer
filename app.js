@@ -23,6 +23,7 @@ const MNEMONICS = {
 const LETTERS = Object.keys(MORSE);
 const PRACTICE_COUNT = 20;
 const DOT_SECONDS = 0.08;
+const TONE_HZ = 1300;
 const STATS_KEY = 'morse-ru-statistics';
 const get = id => document.getElementById(id);
 
@@ -276,7 +277,7 @@ function makeToneWav(timeline, dotSeconds) {
   view.setUint16(34, 16, true);
   view.setUint32(36, 0x64617461); // data
   view.setUint32(40, duration * 2, true);
-  const phase = 2 * Math.PI * 650 / rate;
+  const phase = 2 * Math.PI * TONE_HZ / rate;
   for (const tone of timeline.tones) {
     const start = Math.round(tone.start * dotSeconds * rate);
     const end = Math.round(tone.end * dotSeconds * rate);
@@ -334,7 +335,7 @@ async function playAudio(timeline, { onFrame = () => {}, onError = () => {}, dot
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   const origin = audioContext.currentTime + 0.06;
-  oscillator.frequency.value = 650;
+  oscillator.frequency.value = TONE_HZ;
   oscillator.connect(gain);
   gain.connect(audioContext.destination);
   gain.gain.value = 0;
